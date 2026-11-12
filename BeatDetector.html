@@ -1,0 +1,1113 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body><title>Barline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;900&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Layout concept: a rehearsal-room readout. Drop zone on top, one dominant card showing the time
+     signature on a five-line staff beside the tempo, then a waveform with bar lines you can play against. */
+  :root {
+    --bg: #0d111e; --surface: #151a2b; --surface-2: #1c2238; --line: #2a3250;
+    --fg: #eaedf6; --muted: #98a1ba; --brass: #e3ae48; --brass-ink: #17110a;
+    --good: #6fd09a; --mid: #f0b94d; --low: #f08a77; --wave: #56628f; --tick: #3a4468;
+    --display: 'Bodoni Moda', 'Didot', 'Bodoni 72', Georgia, serif;
+    --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #edf0f6; --surface: #fafbfd; --surface-2: #e5e9f2; --line: #cbd2e2;
+      --fg: #141a2e; --muted: #55607a; --brass: #9a6a08; --brass-ink: #ffffff;
+      --good: #1d7a4b; --mid: #8f5f00; --low: #b13f2c; --wave: #8a95b8; --tick: #b4bdd3;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #edf0f6; --surface: #fafbfd; --surface-2: #e5e9f2; --line: #cbd2e2;
+    --fg: #141a2e; --muted: #55607a; --brass: #9a6a08; --brass-ink: #ffffff;
+    --good: #1d7a4b; --mid: #8f5f00; --low: #b13f2c; --wave: #8a95b8; --tick: #b4bdd3;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5;
+    padding-block: 28px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  h1, h2, h3, p { margin: 0; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+  .top { display: flex; flex-direction: column; gap: 6px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 16px; height: 28px; border-left: 2px solid var(--brass); border-right: 6px solid var(--brass); flex: none; }
+  h1 { font-family: var(--display); font-weight: 900; font-size: 2rem; letter-spacing: 0.01em; line-height: 1; }
+  .lede { color: var(--muted); max-width: 60ch; }
+
+  .drop {
+    display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+    padding: 28px 20px; border: 1.5px dashed var(--line); border-radius: 14px; background: var(--surface);
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over, .drop:focus-within { border-color: var(--brass); background: var(--surface-2); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .drop-title { font-weight: 600; font-size: 1.15rem; }
+  .drop-sub { color: var(--muted); font-size: 0.88rem; max-width: 52ch; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 18px;
+    border-radius: 999px; border: 1px solid var(--brass); background: var(--brass); color: var(--brass-ink);
+    font-weight: 600; cursor: pointer;
+  }
+  .btn.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+  .btn:hover { filter: brightness(1.08); }
+  .note { color: var(--muted); font-size: 0.88rem; }
+  .note strong { color: var(--fg); font-weight: 600; }
+  .link-note { padding: 12px 14px; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--brass); font-size: 0.92rem; }
+
+  .status { min-height: 1.4em; color: var(--muted); font-size: 0.92rem; display: flex; align-items: center; gap: 10px; }
+  .status.err { color: var(--low); }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brass); animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } .drop { transition: none; } }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h3 { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+
+  .res-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+  .res-head h2 { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+  .tag { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--brass); color: var(--brass-ink); }
+  .meta { color: var(--muted); font-size: 0.88rem; }
+
+  .readout { display: grid; grid-template-columns: auto 1fr; gap: 22px 32px; align-items: center; }
+  .sigbox { position: relative; --H: 7.4rem; width: 8.6rem; height: var(--H); display: grid; place-items: center; }
+  .staff { position: absolute; inset: 0; border-left: 2px solid var(--fg);
+    background:
+      linear-gradient(var(--tick), var(--tick)) 0 0 / 100% 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) 0 25% / 100% 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) 0 50% / 100% 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) 0 75% / 100% 1px no-repeat,
+      linear-gradient(var(--tick), var(--tick)) 0 100% / 100% 1px no-repeat; }
+  .sig { position: relative; display: grid; font-family: var(--display); font-weight: 900; color: var(--brass);
+    font-size: calc(var(--H) / 2.15); line-height: calc(var(--H) / 2.15 * 0.95); text-align: center; min-width: 3.4rem;
+    background: var(--surface); padding: 0 6px; font-variant-numeric: lining-nums; }
+  .tempo-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .bpm { font-family: var(--mono); font-weight: 500; font-size: clamp(2.6rem, 9vw, 4rem); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .bpm .unit { font-size: 1rem; color: var(--muted); margin-left: 8px; letter-spacing: 0.06em; }
+  .facts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px 18px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+  .facts div { min-width: 0; }
+  .facts dt { font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .facts dd { margin: 2px 0 0; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.good { background: var(--good); } .dot.mid { background: var(--mid); } .dot.low { background: var(--low); }
+  @media (max-width: 520px) { .readout { grid-template-columns: 1fr; justify-items: start; } }
+
+  .player-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+  .player-bar label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; cursor: pointer; }
+  .player-bar input { accent-color: var(--brass); width: 16px; height: 16px; }
+  .clock { margin-left: auto; font-family: var(--mono); font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  svg.wave { display: block; width: 100%; background: var(--surface-2); border-radius: 8px; cursor: pointer; touch-action: manipulation; }
+  #overview { height: 96px; }
+  #closeup { margin-top: 10px; height: auto; }
+  .hint { margin-top: 10px; color: var(--muted); font-size: 0.85rem; }
+
+  .readings { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 128px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; text-align: left; }
+  .chip[aria-checked="true"] { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+  .chip .c-main { font-family: var(--mono); font-size: 1rem; font-weight: 500; }
+  .chip .c-sub { font-size: 0.78rem; color: var(--muted); }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+  .two > * { min-width: 0; }
+  svg.chart { display: block; width: 100%; height: auto; }
+  .chart text { font-family: var(--mono); font-size: 10px; fill: var(--muted); }
+  .chart-cap { margin-top: 8px; color: var(--muted); font-size: 0.85rem; }
+
+  .steps { margin: 0 0 14px; padding-left: 1.2em; color: var(--muted); font-size: 0.92rem; display: flex; flex-direction: column; gap: 4px; }
+  .steps strong { color: var(--fg); font-weight: 600; }
+  .live-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .live-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .live-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--low); animation: pulse 1.2s ease-in-out infinite; flex: none; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .meter { flex: 1 1 120px; min-width: 100px; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--brass); transition: width .08s linear; }
+  .live-est { font-size: 1rem; min-height: 1.5em; }
+  .live-est strong { font-family: var(--mono); font-weight: 500; }
+  .foot { color: var(--muted); font-size: 0.85rem; max-width: 74ch; }
+</style>
+
+<main class="wrap">
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><h1>Barline</h1></div>
+    <p class="lede">Drop in a song and see its tempo and the time signature it is counted in. Everything runs in this page, so the file never leaves your device.</p>
+  </header>
+
+  <label class="drop" id="drop" for="file">
+    <span class="drop-title">Drop a song here</span>
+    <span class="drop-sub">mp3, m4a, wav, flac, ogg or a video file. You can also paste a copied file with Ctrl+V or Cmd+V.</span>
+    <span class="btn" id="chooseBtn">Choose a file</span>
+    <input type="file" id="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.aac,.mp4,.webm,.mov">
+  </label>
+  <p class="note"><strong>About YouTube links.</strong> A link only points to a web page, and a page like this cannot pull the sound out of it. Drop in an audio or video file you already have the right to use, such as your own recordings or a download you bought.</p>
+  <div class="link-note" id="linkNote" hidden>That looks like a link. Barline needs the audio itself, so drop in the file instead of the link.</div>
+  <section class="card" id="live" aria-labelledby="liveTitle">
+    <h3 id="liveTitle">Or listen to a YouTube video as it plays</h3>
+    <ol class="steps">
+      <li>Start the video in another browser tab and let any ad finish.</li>
+      <li>Press <strong>Listen to a tab</strong>, pick that tab, and tick <strong>Share tab audio</strong>.</li>
+      <li>Let the song play. Stop whenever you like; the estimate sharpens the longer it listens.</li>
+    </ol>
+    <div class="live-actions">
+      <button class="btn" id="listenTab" type="button">Listen to a tab</button>
+      <button class="btn ghost" id="listenMic" type="button">Use the microphone</button>
+    </div>
+    <div class="live-panel" id="livePanel" hidden>
+      <div class="live-row">
+        <span class="rec-dot" aria-hidden="true"></span><span class="mono" id="liveTime">0:00</span>
+        <div class="meter" aria-hidden="true"><i id="meterFill"></i></div>
+        <button class="btn" id="stopListen" type="button">Stop and analyse</button>
+      </div>
+      <p class="live-est" id="liveEst">Listening. The first estimate appears after about 15 seconds.</p>
+    </div>
+    <p class="note" id="liveCaps" style="margin-top:12px">Tab audio works in Chrome and Edge on a computer. The microphone option works in any browser and picks up speakers playing the video. If the buttons do nothing here, open the standalone copy in Chrome or Edge, because some viewers block capture.</p>
+  </section>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section id="result" aria-labelledby="resTitle" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="res-head">
+      <h2 id="resTitle"></h2>
+      <span class="tag" id="exTag" hidden>Example</span>
+      <span class="meta" id="resMeta"></span>
+    </div>
+
+    <div class="card readout">
+      <div class="sigbox" id="sigbox" role="img" aria-label="Time signature">
+        <div class="staff" aria-hidden="true"></div>
+        <div class="sig" aria-hidden="true"><span id="sigNum">4</span><span id="sigDen">4</span></div>
+      </div>
+      <div>
+        <div class="tempo-label">Tempo</div>
+        <div class="bpm"><span id="bpm">112.0</span><span class="unit">BPM</span></div>
+        <div class="note" id="beatNote"></div>
+      </div>
+      <dl class="facts">
+        <div><dt>Time signature confidence</dt><dd id="fMeter"></dd></div>
+        <div><dt>Tempo confidence</dt><dd id="fTempo"></dd></div>
+        <div><dt>Steadiness</dt><dd id="fSteady"></dd></div>
+        <div><dt>Bars counted</dt><dd id="fBars"></dd></div>
+      </dl>
+    </div>
+
+    <div class="card">
+      <h3>Hear it against the song</h3>
+      <div class="player-bar">
+        <button class="btn" id="playBtn" type="button">Play with click</button>
+        <label><input type="checkbox" id="clickOn" checked> Click on beats</label>
+        <span class="clock" id="clock">0:00 / 0:00</span>
+      </div>
+      <svg class="wave" id="overview" viewBox="0 0 900 96" preserveAspectRatio="none" role="img" aria-label="Whole-song waveform with bar lines"></svg>
+      <svg class="wave" id="closeup" viewBox="0 0 900 150" role="img" aria-label="Ten-second close-up with beat numbers"></svg>
+      <p class="hint">Brass lines mark the first beat of each bar and the numbers count the beats. Click either waveform to jump there. If the click feels off, try another reading below.</p>
+    </div>
+
+    <div class="card">
+      <h3>Other ways to count it</h3>
+      <div class="readings" id="readings" role="radiogroup" aria-label="Alternative readings"></div>
+      <p class="chart-cap">Songs can be counted at half or double speed, or in groups of three. If the best match does not feel right when you tap along, pick another.</p>
+    </div>
+
+    <div class="two">
+      <div class="card"><h3>Where the weight falls in the bar</h3><svg class="chart" id="accent" viewBox="0 0 300 130" role="img" aria-label="Relative strength of each beat in the bar"></svg><p class="chart-cap" id="accentCap"></p></div>
+      <div class="card"><h3>Tempo through the song</h3><svg class="chart" id="drift" viewBox="0 0 300 130" role="img" aria-label="Tempo over time"></svg><p class="chart-cap" id="driftCap"></p></div>
+    </div>
+
+    <p class="foot">Barline listens for where drums and instruments hit, finds the steady pulse, then looks for the repeating pattern of strong and weak beats to work out the bar. It gives one answer for the whole song, so a song that changes meter shows its most common one. It is an estimate: it does best on songs with a clear, steady beat, and it can mistake 6/8 for 3/4 or 12/8 for 4/4 because they sound alike.</p>
+  </section>
+</main>
+
+<script type="application/json" id="demo-data">{"duration":24,"peaks":[0,1,0.9,0.447,0.248,0.127,0.069,0.043,0,0,0,0.167,0.128,0.01,0,0,0,0,0,0,0,0.408,0.498,0.134,0.051,0.019,0.008,0,0,0,0,0,0.168,0.014,0,0,0,0,0,0,0,0,0.747,0.304,0.161,0.094,0.052,0.028,0.009,0,0,0,0.149,0.018,0,0,0,0,0,0,0,0,0.509,0.157,0.057,0.021,0.009,0,0,0,0,0,0.13,0.023,0,0,0,0,0,0,0,0,0.994,0.543,0.309,0.154,0.085,0.052,0.03,0,0,0,0.144,0.028,0,0,0,0,0,0,0,0,0.534,0.174,0.07,0.027,0.011,0,0,0,0,0,0.148,0.034,0,0,0,0,0,0,0,0,0.788,0.413,0.208,0.114,0.064,0.034,0.018,0,0,0,0.14,0.051,0,0,0,0,0,0,0,0,0.494,0.245,0.08,0.032,0.012,0,0,0,0,0,0.167,0.056,0.004,0,0,0,0,0,0,0,0.945,0.696,0.359,0.212,0.104,0.064,0.037,0,0,0,0.144,0.062,0.006,0,0,0,0,0,0,0,0.526,0.32,0.098,0.036,0.015,0.006,0,0,0,0,0.14,0.075,0.005,0,0,0,0,0,0,0,0.719,0.568,0.262,0.136,0.078,0.042,0.022,0,0,0,0.133,0.095,0.008,0,0,0,0,0,0,0,0.536,0.372,0.118,0.046,0.017,0.007,0,0,0,0,0.141,0.125,0.009,0,0,0,0,0,0,0,1,0.976,0.481,0.263,0.135,0.08,0.045,0,0,0,0.151,0.127,0.016,0,0,0,0,0,0,0,0,0.58,0.136,0.051,0.02,0.008,0,0,0,0,0,0.185,0.015,0,0,0,0,0,0,0,0,0.656,0.35,0.161,0.094,0.052,0.028,0.016,0,0,0,0.156,0.019,0,0,0,0,0,0,0,0,0.44,0.183,0.059,0.024,0.01,0,0,0,0,0,0.146,0.025,0,0,0,0,0,0,0,0,1,0.641,0.309,0.185,0.101,0.056,0.03,0,0,0,0.169,0.028,0,0,0,0,0,0,0,0,0.45,0.218,0.076,0.03,0.011,0,0,0,0,0,0.171,0.036,0,0,0,0,0,0,0,0,0.701,0.465,0.219,0.114,0.064,0.034,0.019,0,0,0,0.154,0.047,0.003,0,0,0,0,0,0,0,0.483,0.251,0.093,0.035,0.014,0.005,0,0,0,0,0.155,0.058,0.004,0,0,0,0,0,0,0,1,0.826,0.404,0.222,0.127,0.069,0.037,0,0,0,0.174,0.076,0.007,0,0,0,0,0,0,0,0.536,0.396,0.102,0.04,0.016,0.006,0,0,0,0,0.155,0.097,0.008,0,0,0,0,0,0,0,0.762,0.585,0.26,0.136,0.078,0.042,0.022,0,0,0,0.143,0.131,0.009,0,0,0,0,0,0,0,0.455,0.515,0.12,0.046,0.019,0.007,0,0,0,0,0.141,0.145,0.014,0,0,0,0,0,0,0,0,1,0.48,0.263,0.154,0.085,0.045,0.007,0,0,0,0.126,0.018,0,0,0,0,0,0,0,0,0.508,0.141,0.05,0.022,0.009,0,0,0,0,0,0.153,0.021,0,0,0,0,0,0,0,0,0.736,0.345,0.189,0.094,0.052,0.028,0.018,0,0,0,0.154,0.025,0,0,0,0,0,0,0,0,0.453,0.218,0.067,0.027,0.01,0,0,0,0,0,0.151,0.027,0,0,0,0,0,0,0,0,1,0.646,0.309,0.186,0.104,0.056,0.03,0,0,0,0.103,0.034,0,0,0,0,0,0,0,0,0.389,0.209,0.082,0.03,0.012,0,0,0,0,0,0.152,0.042,0.005,0,0,0,0,0,0,0,0.688,0.432,0.219,0.114,0.064,0.034,0.022,0,0,0,0.155,0.062,0.006,0,0,0,0,0,0,0,0.55,0.291,0.091,0.036,0.014,0.006,0,0,0,0,0.179,0.07,0.006,0,0,0,0,0,0,0,1,0.821,0.421,0.222,0.127,0.069,0.037,0,0,0,0.126,0.084,0.009,0,0,0,0,0,0,0,0.49,0.372,0.119,0.043,0.017,0.007,0,0,0,0,0.148,0.124,0.009,0,0,0,0,0,0,0,0.713,0.595,0.3,0.161,0.078,0.042,0.028,0,0,0,0.162,0.112,0.014,0,0,0,0,0,0,0,0,0.511,0.131,0.05,0.02,0.008,0,0,0,0,0,0.116,0.012,0,0,0,0,0,0,0,0,0.969,0.541,0.263,0.154,0.085,0.045,0.021,0,0,0,0.153,0.019,0,0,0,0,0,0,0,0,0.468,0.162,0.058,0.023,0.009,0,0,0,0,0,0.159,0.024,0,0,0,0,0,0,0,0,0.695,0.352,0.189,0.1,0.052,0.034,0.018,0,0,0,0.132,0.026,0,0,0,0,0,0,0,0,0.52,0.217,0.072,0.03,0.011,0,0,0,0,0,0.153,0.03,0,0,0,0,0,0,0,0,1,0.637,0.359,0.186,0.104,0.056,0.03,0,0,0,0.153,0.047,0,0,0,0,0,0,0,0,0.457,0.281,0.08,0.03,0.013,0.005,0,0,0,0,0.178,0.062,0.005,0,0,0,0,0,0,0,0.719,0.543,0.219,0.136,0.07,0.042,0.022,0,0,0,0.125,0.08,0.007,0,0,0,0,0,0,0,0.551,0.363,0.109,0.038,0.016,0.006,0,0,0,0,0.134,0.076,0.007,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"curve":[],"readings":[{"tag":"detected pulse","bpm":112.043,"period":46.125,"fit":8.107,"beats":[0.045,0.59,1.125,1.659,2.193,2.727,3.261,3.795,4.34,4.875,5.409,5.943,6.477,7.011,7.545,8.091,8.625,9.159,9.693,10.227,10.761,11.295,11.841,12.375,12.909,13.443,13.977,14.511,15.045,15.591,16.125,16.659,17.193,17.727,18.261,18.795,19.341,19.875,20.409,20.943,21.477,22.011,22.545,23.091],"stability":1,"tempoConf":1,"series":[{"t":4.34,"bpm":111.89},{"t":4.87,"bpm":112.04},{"t":5.41,"bpm":112.04},{"t":5.94,"bpm":112.04},{"t":6.48,"bpm":112.04},{"t":7.01,"bpm":112.04},{"t":7.54,"bpm":111.89},{"t":8.09,"bpm":111.89},{"t":8.62,"bpm":112.04},{"t":9.16,"bpm":112.04},{"t":9.69,"bpm":112.04},{"t":10.23,"bpm":112.04},{"t":10.76,"bpm":112.04},{"t":11.29,"bpm":111.89},{"t":11.84,"bpm":111.89},{"t":12.37,"bpm":112.04},{"t":12.91,"bpm":112.04},{"t":13.44,"bpm":112.04},{"t":13.98,"bpm":112.04},{"t":14.51,"bpm":112.04},{"t":15.04,"bpm":111.89},{"t":15.59,"bpm":111.89},{"t":16.12,"bpm":112.04},{"t":16.66,"bpm":112.04},{"t":17.19,"bpm":112.04},{"t":17.73,"bpm":112.04},{"t":18.26,"bpm":112.04},{"t":18.79,"bpm":111.89}],"meter":{"L":4,"compound":false,"num":4,"den":4,"downbeat":0,"profile":[1,0.009,0.248,0],"conf":0.76}},{"tag":"half the pulse","bpm":56.002,"period":92.281,"fit":8.842,"beats":[0.59,1.659,2.727,3.795,4.875,5.943,7.011,8.091,9.159,10.227,11.295,12.375,13.443,14.511,15.591,16.659,17.727,18.795,19.875,20.943,22.011,23.091],"stability":1,"tempoConf":1,"series":[{"t":4.87,"bpm":56.02},{"t":5.94,"bpm":56.02},{"t":7.01,"bpm":56.02},{"t":8.09,"bpm":55.95},{"t":9.16,"bpm":56.02},{"t":10.23,"bpm":56.02},{"t":11.29,"bpm":55.95},{"t":12.37,"bpm":56.02},{"t":13.44,"bpm":56.02},{"t":14.51,"bpm":56.02},{"t":15.59,"bpm":55.95},{"t":16.66,"bpm":56.02},{"t":17.73,"bpm":56.02},{"t":18.79,"bpm":55.95}],"meter":{"L":7,"compound":false,"num":7,"den":4,"downbeat":3,"profile":[1,0.693,0.204,0.562,0,0.046,0.627],"conf":0.5}},{"tag":"double the pulse","bpm":224.085,"period":23.063,"fit":6.537,"beats":[0.045,0.323,0.59,0.858,1.125,1.392,1.659,1.926,2.193,2.46,2.727,2.994,3.261,3.528,3.795,4.073,4.34,4.608,4.875,5.142,5.409,5.676,5.943,6.21,6.477,6.744,7.011,7.278,7.545,7.823,8.091,8.358,8.625,8.892,9.159,9.426,9.693,9.96,10.227,10.494,10.761,11.028,11.295,11.574,11.841,12.108,12.375,12.642,12.909,13.176,13.443,13.71,13.977,14.244,14.511,14.778,15.045,15.324,15.591,15.858,16.125,16.392,16.659,16.926,17.193,17.46,17.727,17.994,18.261,18.528,18.795,19.074,19.341,19.608,19.875,20.142,20.409,20.676,20.943,21.21,21.477,21.744,22.011,22.278,22.545,22.824,23.091,23.358,23.625],"stability":1,"tempoConf":1,"series":[{"t":2.19,"bpm":223.48},{"t":2.46,"bpm":224.09},{"t":2.73,"bpm":224.09},{"t":2.99,"bpm":224.09},{"t":3.26,"bpm":224.09},{"t":3.53,"bpm":224.09},{"t":3.79,"bpm":224.09},{"t":4.07,"bpm":224.09},{"t":4.34,"bpm":224.09},{"t":4.61,"bpm":224.09},{"t":4.87,"bpm":224.09},{"t":5.14,"bpm":224.09},{"t":5.41,"bpm":224.09},{"t":5.68,"bpm":223.48},{"t":5.94,"bpm":223.48},{"t":6.21,"bpm":224.09},{"t":6.48,"bpm":224.09},{"t":6.74,"bpm":224.09},{"t":7.01,"bpm":224.09},{"t":7.28,"bpm":224.09},{"t":7.54,"bpm":224.09},{"t":7.82,"bpm":224.09},{"t":8.09,"bpm":224.09},{"t":8.36,"bpm":224.09},{"t":8.62,"bpm":224.09},{"t":8.89,"bpm":224.09},{"t":9.16,"bpm":224.09},{"t":9.43,"bpm":223.48},{"t":9.69,"bpm":223.48},{"t":9.96,"bpm":224.09},{"t":10.23,"bpm":224.09},{"t":10.49,"bpm":224.09},{"t":10.76,"bpm":224.09},{"t":11.03,"bpm":224.09},{"t":11.29,"bpm":224.09},{"t":11.57,"bpm":224.09},{"t":11.84,"bpm":224.09},{"t":12.11,"bpm":224.09},{"t":12.37,"bpm":224.09},{"t":12.64,"bpm":224.09},{"t":12.91,"bpm":224.09},{"t":13.18,"bpm":223.48},{"t":13.44,"bpm":223.48},{"t":13.71,"bpm":224.09},{"t":13.98,"bpm":224.09},{"t":14.24,"bpm":224.09},{"t":14.51,"bpm":224.09},{"t":14.78,"bpm":224.09},{"t":15.04,"bpm":224.09},{"t":15.32,"bpm":224.09},{"t":15.59,"bpm":224.09},{"t":15.86,"bpm":224.09},{"t":16.12,"bpm":224.09},{"t":16.39,"bpm":224.09},{"t":16.66,"bpm":224.09},{"t":16.93,"bpm":223.48},{"t":17.19,"bpm":223.48},{"t":17.46,"bpm":224.09},{"t":17.73,"bpm":224.09},{"t":17.99,"bpm":224.09},{"t":18.26,"bpm":224.09},{"t":18.53,"bpm":224.09},{"t":18.79,"bpm":224.09},{"t":19.07,"bpm":224.09},{"t":19.34,"bpm":224.09},{"t":19.61,"bpm":224.09},{"t":19.87,"bpm":224.09},{"t":20.14,"bpm":224.09},{"t":20.41,"bpm":224.09},{"t":20.68,"bpm":223.48},{"t":20.94,"bpm":223.48},{"t":21.21,"bpm":224.09},{"t":21.48,"bpm":224.09}],"meter":{"L":4,"compound":false,"num":4,"den":4,"downbeat":2,"profile":[1,0.326,0.954,0],"conf":1}},{"tag":"two thirds of the pulse","bpm":74.695,"period":69.188,"fit":6.58,"beats":[0.045,0.858,1.659,2.46,3.261,4.073,4.875,5.676,6.477,7.289,8.091,8.892,9.693,10.494,11.295,12.108,12.909,13.71,14.511,15.324,16.125,16.926,17.727,18.54,19.341,20.142,20.943,21.744,22.545,23.358],"stability":1,"tempoConf":1,"series":[{"t":6.48,"bpm":74.63},{"t":7.29,"bpm":74.7},{"t":8.09,"bpm":74.7},{"t":8.89,"bpm":74.63},{"t":9.69,"bpm":74.63},{"t":10.49,"bpm":74.7},{"t":11.29,"bpm":74.7},{"t":12.11,"bpm":74.63},{"t":12.91,"bpm":74.63},{"t":13.71,"bpm":74.7},{"t":14.51,"bpm":74.7},{"t":15.32,"bpm":74.7},{"t":16.12,"bpm":74.7},{"t":16.93,"bpm":74.63}],"meter":{"L":4,"compound":true,"num":12,"den":8,"downbeat":0,"profile":[1,0.253,0.97,0],"conf":1}},{"tag":"one and a half times the pulse","bpm":168.064,"period":30.75,"fit":2.993,"beats":[0.59,0.95,1.31,1.659,2.019,2.378,2.727,3.087,3.447,3.795,4.155,4.515,4.875,5.234,5.594,5.943,6.303,6.662,7.011,7.371,7.731,8.091,8.45,8.81,9.159,9.519,9.878,10.227,10.587,10.947,11.295,11.655,12.015,12.375,12.735,13.094,13.443,13.803,14.163,14.511,14.871,15.231,15.591,15.95,16.31,16.659,17.019,17.379,17.727,18.087,18.447,18.795,19.155,19.515,19.875,20.235,20.594,20.943,21.303,21.663,22.011,22.371,22.731,23.091,23.451],"stability":1,"tempoConf":1,"series":[{"t":3.45,"bpm":168.06},{"t":3.79,"bpm":168.06},{"t":4.15,"bpm":168.41},{"t":4.51,"bpm":168.06},{"t":4.87,"bpm":168.06},{"t":5.23,"bpm":168.06},{"t":5.59,"bpm":167.72},{"t":5.94,"bpm":167.72},{"t":6.3,"bpm":168.06},{"t":6.66,"bpm":167.72},{"t":7.01,"bpm":167.72},{"t":7.37,"bpm":168.06},{"t":7.73,"bpm":168.06},{"t":8.09,"bpm":168.06},{"t":8.45,"bpm":168.41},{"t":8.81,"bpm":168.06},{"t":9.16,"bpm":168.06},{"t":9.52,"bpm":168.06},{"t":9.88,"bpm":167.72},{"t":10.23,"bpm":167.72},{"t":10.59,"bpm":168.06},{"t":10.95,"bpm":168.06},{"t":11.29,"bpm":168.06},{"t":11.65,"bpm":168.41},{"t":12.01,"bpm":168.06},{"t":12.37,"bpm":168.06},{"t":12.73,"bpm":168.06},{"t":13.09,"bpm":167.72},{"t":13.44,"bpm":167.72},{"t":13.8,"bpm":168.06},{"t":14.16,"bpm":167.72},{"t":14.51,"bpm":167.72},{"t":14.87,"bpm":168.06},{"t":15.23,"bpm":168.06},{"t":15.59,"bpm":168.06},{"t":15.95,"bpm":168.41},{"t":16.31,"bpm":168.06},{"t":16.66,"bpm":168.06},{"t":17.02,"bpm":168.06},{"t":17.38,"bpm":167.72},{"t":17.73,"bpm":167.72},{"t":18.09,"bpm":168.06},{"t":18.45,"bpm":168.06},{"t":18.79,"bpm":168.06},{"t":19.15,"bpm":168.41},{"t":19.51,"bpm":168.06},{"t":19.87,"bpm":168.06},{"t":20.23,"bpm":168.06},{"t":20.59,"bpm":167.72}],"meter":{"L":3,"compound":false,"num":3,"den":4,"downbeat":0,"profile":[1,0.193,0],"conf":1}}]}</script>
+<script id="core-src">/* Barline core: tempo + time-signature analysis. Pure functions, no DOM. */
+(function (root) {
+  'use strict';
+
+  const SR = 11025;          // analysis sample rate
+  const N = 512;             // FFT frame
+  const HOP = 128;           // hop (11.6 ms)
+  const FPS = SR / HOP;      // envelope frames per second
+  const NB_SPEC = 64;        // spectrum bins kept per frame (up to ~1.4 kHz)
+  const FULL_HI = 190;       // flux bins up to ~4.1 kHz
+  const LOW_HI = 10;         // low band up to ~215 Hz
+  const FRAME_OFFSET = N / 2 - 0; // samples; tuned in tests (see BEAT_SHIFT)
+  let BEAT_SHIFT = 110;      // samples added to beat time (calibrated on test clicks)
+
+  function makeFFT(n) {
+    const levels = Math.round(Math.log2(n));
+    const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+    const rev = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < levels; b++) r |= ((i >> b) & 1) << (levels - 1 - b); rev[i] = r; }
+    return function (re, im) {
+      for (let i = 0; i < n; i++) {
+        const j = rev[i];
+        if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+      }
+      for (let size = 2; size <= n; size <<= 1) {
+        const half = size >> 1, step = n / size;
+        for (let i = 0; i < n; i += size) {
+          for (let j = i, k = 0; j < i + half; j++, k += step) {
+            const l = j + half;
+            const tr = re[l] * cos[k] + im[l] * sin[k];
+            const ti = im[l] * cos[k] - re[l] * sin[k];
+            re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+          }
+        }
+      }
+    };
+  }
+
+  function computeFeatures(x) {
+    const fft = makeFFT(N);
+    const win = new Float64Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+    const nFrames = Math.max(0, Math.floor((x.length - N) / HOP) + 1);
+    const env = new Float32Array(nFrames), low = new Float32Array(nFrames), lowE = new Float32Array(nFrames), fullE = new Float32Array(nFrames);
+    const spec = new Float32Array(nFrames * NB_SPEC);
+    const re = new Float64Array(N), im = new Float64Array(N);
+    let prev = new Float64Array(FULL_HI + 1), cur = new Float64Array(FULL_HI + 1);
+    for (let t = 0; t < nFrames; t++) {
+      const o = t * HOP;
+      for (let i = 0; i < N; i++) { re[i] = x[o + i] * win[i]; im[i] = 0; }
+      fft(re, im);
+      let f = 0, l = 0, le = 0, fe = 0;
+      for (let k = 1; k <= FULL_HI; k++) {
+        const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+        fe += mag; if (k <= LOW_HI) le += mag;
+        const v = Math.log1p(mag * 30);
+        cur[k] = v;
+        if (t > 0) { const d = v - prev[k]; if (d > 0) { f += d; if (k <= LOW_HI) l += d; } }
+        if (k <= NB_SPEC) spec[t * NB_SPEC + (k - 1)] = v;
+      }
+      env[t] = f; low[t] = l; lowE[t] = le; fullE[t] = fe;
+      const tmp = prev; prev = cur; cur = tmp;
+    }
+    return { env, low, lowE, fullE, spec, nFrames };
+  }
+
+  function movingMean(a, w) {
+    const n = a.length, out = new Float32Array(n), pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];
+    const h = w >> 1;
+    for (let i = 0; i < n; i++) {
+      const lo = Math.max(0, i - h), hi = Math.min(n, i + h + 1);
+      out[i] = (pre[hi] - pre[lo]) / (hi - lo);
+    }
+    return out;
+  }
+
+  function prepEnv(a) {
+    const lm = movingMean(a, Math.round(0.4 * FPS));
+    const o = new Float32Array(a.length);
+    let ss = 0;
+    for (let i = 0; i < a.length; i++) { const v = Math.max(0, a[i] - lm[i]); o[i] = v; ss += v * v; }
+    const sd = Math.sqrt(ss / Math.max(1, a.length)) || 1;
+    for (let i = 0; i < o.length; i++) o[i] /= sd;
+    return o;
+  }
+
+  function autocorr(x, maxLag) {
+    const n = x.length;
+    let m = 0; for (let i = 0; i < n; i++) m += x[i]; m /= n || 1;
+    const c = new Float64Array(n); for (let i = 0; i < n; i++) c[i] = x[i] - m;
+    const r = new Float64Array(maxLag + 1);
+    for (let l = 0; l <= maxLag && l < n; l++) {
+      let s = 0; for (let i = 0; i < n - l; i++) s += c[i] * c[i + l];
+      r[l] = s / (n - l);
+    }
+    const r0 = r[0] || 1;
+    for (let l = 0; l <= maxLag; l++) r[l] /= r0;
+    return r;
+  }
+
+  function interp(r, x) {
+    const i = Math.floor(x), f = x - i;
+    if (i < 0 || i + 1 >= r.length) return 0;
+    return Math.max(0, r[i] * (1 - f) + r[i + 1] * f);
+  }
+
+  function tempoCurve(r) {
+    const pts = [];
+    for (let b = 50; b <= 220; b += 0.25) {
+      const L = FPS * 60 / b;
+      const raw = interp(r, L) + 0.5 * interp(r, 2 * L) + 0.25 * interp(r, 4 * L);
+      const q = Math.log2(b / 105) / 0.75;
+      pts.push({ bpm: b, raw, score: raw * Math.exp(-0.5 * q * q) });
+    }
+    return pts;
+  }
+
+  function trackBeats(env, period) {
+    const n = env.length;
+    const lo = Math.max(1, Math.round(period * 0.5)), hi = Math.round(period * 2);
+    const pen = new Float64Array(hi + 1);
+    for (let l = lo; l <= hi; l++) { const q = Math.log(l / period); pen[l] = -100 * q * q; }
+    const cs = new Float64Array(n), bk = new Int32Array(n).fill(-1);
+    for (let t = 0; t < n; t++) {
+      let best = 0, bi = -1;
+      for (let l = lo; l <= hi && l <= t; l++) {
+        const v = cs[t - l] + pen[l];
+        if (v > best) { best = v; bi = t - l; }
+      }
+      cs[t] = env[t] + best; bk[t] = bi;
+    }
+    let end = n - 1, bv = -1;
+    for (let t = Math.max(0, n - hi); t < n; t++) if (cs[t] > bv) { bv = cs[t]; end = t; }
+    const beats = [];
+    for (let t = end; t >= 0; t = bk[t]) beats.push(t);
+    beats.reverse();
+    return beats;
+  }
+
+  function median(a) {
+    if (!a.length) return 0;
+    const s = Array.from(a).sort((p, q) => p - q), m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function periodFromBeats(beats) {
+    const n = beats.length;
+    if (n < 3) return null;
+    const step = Math.min(16, n - 1), arr = [];
+    for (let i = 0; i + step < n; i++) arr.push((beats[i + step] - beats[i]) / step);
+    return median(arr);
+  }
+
+  function sumIn(a, lo, hi) {
+    let m = 0;
+    for (let i = Math.max(0, lo); i <= Math.min(a.length - 1, hi); i++) m += a[i];
+    return m;
+  }
+
+  function maxIn(a, lo, hi) {
+    let m = 0;
+    for (let i = Math.max(0, lo); i <= Math.min(a.length - 1, hi); i++) if (a[i] > m) m = a[i];
+    return m;
+  }
+
+  function zscore(a) {
+    const n = a.length; let m = 0; for (let i = 0; i < n; i++) m += a[i]; m /= n;
+    let v = 0; for (let i = 0; i < n; i++) v += (a[i] - m) * (a[i] - m);
+    const sd = Math.sqrt(v / n);
+    if (sd < 1e-9) return null;
+    const o = new Float64Array(n); for (let i = 0; i < n; i++) o[i] = (a[i] - m) / sd;
+    return o;
+  }
+
+  function seqACF(z, maxLag) {
+    const n = z.length, r = new Float64Array(maxLag + 1);
+    for (let l = 0; l <= maxLag; l++) {
+      if (n - l < 4) { r[l] = 0; continue; }
+      let s = 0; for (let i = 0; i < n - l; i++) s += z[i] * z[i + l];
+      r[l] = s / (n - l);
+    }
+    const r0 = r[0] || 1;
+    for (let l = 0; l <= maxLag; l++) r[l] /= r0;
+    return r;
+  }
+
+  const PRIOR = { 2: 0.8, 3: 0.92, 4: 1.0, 5: 0.7, 6: 0.8, 7: 0.65 };
+  const PRIOR_COMPOUND = { 2: 1.0, 3: 0.85, 4: 0.9, 5: 0.6, 6: 0.7, 7: 0.55 };
+
+  function subdivisionFeel(beats, envN) {
+    const fr = [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75], sum = new Float64Array(fr.length);
+    let cnt = 0;
+    for (let k = 0; k + 1 < beats.length; k++) {
+      const a = beats[k], d = beats[k + 1] - a;
+      for (let j = 0; j < fr.length; j++) {
+        const p = Math.round(a + fr[j] * d);
+        sum[j] += maxIn(envN, p - 1, p + 1);
+      }
+      cnt++;
+    }
+    if (!cnt) return { compound: false, triple: 0, duple: 0 };
+    for (let j = 0; j < fr.length; j++) sum[j] /= cnt;
+    const onBeat = sum[0], sixteenth = (sum[1] + sum[5]) / 2;
+    const triple = (sum[2] + sum[4]) / 2, duple = sum[3];
+    const compound = triple > 1.3 * Math.max(duple, sixteenth) && triple > 0.2 * onBeat;
+    return { compound, triple, duple, sixteenth, onBeat };
+  }
+
+  function meterAnalysis(beats, F) {
+    const n = beats.length;
+    if (n < 10) return null;
+    const f1 = new Float64Array(n), f2 = new Float64Array(n), f3 = new Float64Array(n), f4 = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      f1[k] = sumIn(F.envN, beats[k] - 2, beats[k] + 3);
+      f2[k] = sumIn(F.lowN, beats[k] - 2, beats[k] + 3);
+      f4[k] = sumIn(F.lowE, beats[k] - 1, beats[k] + 6) + 0.5 * sumIn(F.fullE, beats[k] - 1, beats[k] + 6) / 6;
+    }
+    const M = [];
+    for (let k = 0; k + 1 < n; k++) {
+      const m = new Float64Array(NB_SPEC), a = beats[k], b = Math.max(a + 1, beats[k + 1]);
+      for (let t = a; t < b && t < F.nFrames; t++) for (let j = 0; j < NB_SPEC; j++) m[j] += F.spec[t * NB_SPEC + j];
+      for (let j = 0; j < NB_SPEC; j++) m[j] /= (b - a);
+      M.push(m);
+    }
+    for (let k = 1; k < M.length; k++) {
+      let d = 0; for (let j = 0; j < NB_SPEC; j++) d += Math.abs(M[k][j] - M[k - 1][j]);
+      f3[k] = d / NB_SPEC;
+    }
+    f3[0] = f3[1]; f3[n - 1] = f3[n - 2];
+
+    const zs = [f1, f2, f3, f4].map(zscore).filter(Boolean);
+    if (!zs.length) return null;
+    const maxLag = 16, r = new Float64Array(maxLag + 1);
+    for (const z of zs) { const rr = seqACF(z, maxLag); for (let l = 0; l <= maxLag; l++) r[l] += rr[l] / zs.length; }
+
+    const feel = subdivisionFeel(beats, F.envN);
+    const prior = feel.compound ? PRIOR_COMPOUND : PRIOR;
+    const scores = [];
+    for (const L of [2, 3, 4, 5, 6, 7]) {
+      const s = prior[L] * (0.6 * r[L] + 0.4 * r[Math.min(2 * L, maxLag)]);
+      scores.push({ L, s, r: r[L] });
+    }
+    scores.sort((a, b) => b.s - a.s);
+    const best = scores[0];
+    const second = scores.find(o => o.L !== best.L && o.L % best.L !== 0 && best.L % o.L !== 0) || scores[1];
+    const L = best.L;
+
+    const acc = new Float64Array(n);
+    for (const z of zs) for (let k = 0; k < n; k++) acc[k] += z[k];
+    const sums = new Float64Array(L), cnts = new Float64Array(L);
+    for (let k = 0; k < n; k++) { sums[k % L] += acc[k]; cnts[k % L]++; }
+    let p = 0, pv = -Infinity;
+    for (let i = 0; i < L; i++) { const v = sums[i] / cnts[i]; if (v > pv) { pv = v; p = i; } }
+    const profile = [];
+    for (let i = 0; i < L; i++) { const idx = (p + i) % L; profile.push(sums[idx] / cnts[idx]); }
+    const lo = Math.min(...profile), hi = Math.max(...profile);
+    const prof01 = profile.map(v => hi - lo < 1e-9 ? 0.5 : (v - lo) / (hi - lo));
+
+    const compound = feel.compound && L >= 2 && L <= 4;
+    const margin = best.s > 0.02 ? (best.s - second.s) / best.s : 0;
+    const conf = Math.max(0, Math.min(1, 0.5 * Math.min(1, margin * 2.5) + 0.5 * Math.min(1, Math.max(0, best.r) / 0.45)));
+    return {
+      L, compound, num: compound ? L * 3 : L, den: compound ? 8 : 4,
+      downbeat: p, profile: prof01, scores, conf, feel, r: Array.from(r),
+    };
+  }
+
+  function frameToSec(t) { return (t * HOP + FRAME_OFFSET + BEAT_SHIFT) / SR; }
+
+  function readingAt(F, periodFrames, tag) {
+    const beats = trackBeats(F.envN, periodFrames);
+    const per = periodFromBeats(beats) || periodFrames;
+    const bpm = FPS * 60 / per;
+    const meter = meterAnalysis(beats, F);
+    let near = 0;
+    for (let i = 1; i < beats.length; i++) if (Math.abs((beats[i] - beats[i - 1]) / per - 1) < 0.12) near++;
+    const stab = beats.length > 1 ? near / (beats.length - 1) : 0;
+
+    const series = [], w = beats.length >= 24 ? 16 : 8;
+    for (let i = w; i < beats.length; i++) {
+      const sec = (beats[i] - beats[i - w]) / w / FPS;
+      series.push({ t: frameToSec(beats[i - (w >> 1)]), bpm: 60 / sec });
+    }
+    let fit = 0;
+    for (const b of beats) fit += sumIn(F.envN, b - 2, b + 3);
+    fit /= Math.max(1, beats.length);
+    return {
+      tag, bpm, period: per, fit,
+      beats: beats.map(frameToSec),
+      stability: stab,
+      series,
+      meter,
+    };
+  }
+
+  function peaks(x, bins) {
+    const out = new Float32Array(bins), per = Math.max(1, Math.floor(x.length / bins));
+    for (let b = 0; b < bins; b++) {
+      let m = 0; const s = b * per, e = Math.min(x.length, s + per);
+      for (let i = s; i < e; i++) { const v = Math.abs(x[i]); if (v > m) m = v; }
+      out[b] = m;
+    }
+    return out;
+  }
+
+  const RELATIONS = [
+    { m: 1, name: 'detected pulse' },
+    { m: 0.5, name: 'half the pulse' },
+    { m: 2, name: 'double the pulse' },
+    { m: 2 / 3, name: 'two thirds of the pulse' },
+    { m: 3 / 2, name: 'one and a half times the pulse' },
+  ];
+
+  /** x: Float32Array mono at SR (11025 Hz). */
+  function analyze(x, onProgress) {
+    const F0 = computeFeatures(x);
+    const F = { nFrames: F0.nFrames, spec: F0.spec, lowE: F0.lowE, fullE: F0.fullE, envN: prepEnv(F0.env), lowN: prepEnv(F0.low) };
+    if (F.nFrames < FPS * 8) throw new Error('That clip is too short to judge. Use at least 10 seconds of music.');
+    if (onProgress) onProgress(0.5);
+
+    const maxLag = Math.ceil(FPS * 60 / 50 * 4) + 2;
+    const r = autocorr(F.envN, maxLag);
+    const curve = tempoCurve(r);
+    let bi = 0; for (let i = 1; i < curve.length; i++) if (curve[i].score > curve[bi].score) bi = i;
+    const bpm0 = curve[bi].bpm;
+    const peakR = interp(r, FPS * 60 / bpm0);
+
+    const base = readingAt(F, FPS * 60 / bpm0, 'detected pulse');
+    const readings = [base];
+    const seen = [base.bpm];
+    for (const rel of RELATIONS.slice(1)) {
+      const b = base.bpm * rel.m;
+      if (b < 40 || b > 240) continue;
+      if (seen.some(s => Math.abs(s - b) < 1.5)) continue;
+      readings.push(readingAt(F, FPS * 60 / b, rel.name));
+      seen.push(b);
+      if (onProgress) onProgress(0.5 + 0.1 * readings.length);
+    }
+    // A triplet-feel grid that lands on onsets as firmly as the detected pulse is the better reading.
+    const baseCompound = base.meter && base.meter.compound;
+    if (!baseCompound) {
+      let promote = null;
+      for (const rd of readings.slice(1)) {
+        const m = rd.meter;
+        if (!m || !m.compound || m.feel.triple < 2 * Math.max(m.feel.duple, m.feel.sixteenth)) continue;
+        if (rd.fit < 0.95 * base.fit) continue;
+        if (!promote || rd.fit > promote.fit) promote = rd;
+      }
+      if (promote) {
+        readings.splice(readings.indexOf(promote), 1);
+        readings.unshift(promote);
+      }
+    }
+    const lead = readings[0];
+    lead.tempoConf = Math.max(0, Math.min(1, 0.6 * lead.stability + 0.4 * Math.min(1, peakR / 0.35)));
+    for (const rd of readings) if (rd.tempoConf == null) rd.tempoConf = Math.max(0, Math.min(1, rd.stability));
+
+    return {
+      duration: x.length / SR,
+      readings,
+      curve: curve.filter((_, i) => i % 2 === 0).map(p => ({ bpm: p.bpm, raw: p.raw })),
+      peaks: peaks(x, 900),
+    };
+  }
+
+  /* ---------- test-signal generator (also used for the on-page example) ---------- */
+  function synth(opts) {
+    const bpm = opts.bpm, L = opts.beatsPerBar, sub = opts.sub || 2, seconds = opts.seconds || 40;
+    const n = Math.floor(seconds * SR), x = new Float32Array(n);
+    let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 * 2 - 1; };
+    const beatSec = 60 / bpm, truth = [];
+    function kick(t, a) {
+      const s = Math.floor(t * SR), len = Math.floor(0.16 * SR);
+      let ph = 0;
+      for (let i = 0; i < len && s + i < n; i++) {
+        const tt = i / SR, f = 50 + 90 * Math.exp(-tt * 30);
+        ph += 2 * Math.PI * f / SR;
+        x[s + i] += a * Math.sin(ph) * Math.exp(-tt * 22);
+      }
+    }
+    function snare(t, a) {
+      const s = Math.floor(t * SR), len = Math.floor(0.12 * SR);
+      for (let i = 0; i < len && s + i < n; i++) x[s + i] += a * rnd() * Math.exp(-(i / SR) * 35);
+    }
+    function hat(t, a) {
+      const s = Math.floor(t * SR), len = Math.floor(0.04 * SR);
+      let p = 0;
+      for (let i = 0; i < len && s + i < n; i++) { const v = rnd(); x[s + i] += a * (v - p) * 0.5 * Math.exp(-(i / SR) * 90); p = v; }
+    }
+    const nBeats = Math.floor(seconds / beatSec);
+    for (let k = 0; k < nBeats; k++) {
+      const t = k * beatSec + 0.05, pos = k % L;
+      truth.push(t);
+      if (pos === 0) { kick(t, 0.9); } else if (L === 4 && pos === 2) { kick(t, 0.55); } else { snare(t, 0.35); }
+      if (pos === 0 && L === 4) snare(t + 0.0, 0.0);
+      for (let s = 0; s < sub; s++) hat(t + s * beatSec / sub, s === 0 ? 0.35 : 0.2);
+    }
+    for (let i = 0; i < n; i++) x[i] = Math.max(-1, Math.min(1, x[i]));
+    return { samples: x, truth };
+  }
+
+  const api = { SR, HOP, FPS, N, analyze, synth, computeFeatures, prepEnv, trackBeats, frameToSec,
+    setBeatShift: function (s) { BEAT_SHIFT = s; }, getFrameOffset: function () { return FRAME_OFFSET; } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TempoCore = api;
+})(typeof self !== 'undefined' ? self : this);
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.TempoCore, SR = C.SR;
+  var $ = function (id) { return document.getElementById(id); };
+  var NS = 'http://www.w3.org/2000/svg';
+  var WIN = 10;
+
+  var state = null;      // { name, demo, duration, res, mono, audio, sel, pos, w0 }
+  var busy = false;
+  var ac = null;
+  var play = { on: false, src: null, t0: 0, next: 0, timer: 0, raf: 0 };
+  var worker = null, workerSrc = null;
+
+  function el(tag, attrs, parent) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function fmt(s) { s = Math.max(0, s); var m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); }
+  function fmtS(s) { s = Math.max(0, s); var m = Math.floor(s / 60); return m + ':' + ('0' + Math.floor(s % 60)).slice(-2); }
+  function cur() { return state.res.readings[state.sel]; }
+  function median(a) { var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+  function pct(a, p) { var s = a.slice().sort(function (x, y) { return x - y; }); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))]; }
+  function confInfo(c) { return c >= 0.66 ? ['High', 'good'] : c >= 0.4 ? ['Medium', 'mid'] : ['Low', 'low']; }
+  function setStatus(msg, spin, err) {
+    var s = $('status'); s.className = 'status' + (err ? ' err' : '');
+    s.textContent = '';
+    if (spin) { var d = document.createElement('span'); d.className = 'spin'; s.appendChild(d); }
+    s.appendChild(document.createTextNode(msg || ''));
+  }
+
+  /* ---------- analysis ---------- */
+  function runAnalysis(samples) {
+    return new Promise(function (resolve, reject) {
+      function inline() {
+        setTimeout(function () { try { resolve(C.analyze(samples)); } catch (e) { reject(e); } }, 30);
+      }
+      try {
+        if (!workerSrc) {
+          var glue = ';self.onmessage=function(e){try{var r=TempoCore.analyze(e.data.samples);self.postMessage({ok:true,r:r});}catch(err){self.postMessage({ok:false,msg:err.message});}};';
+          workerSrc = URL.createObjectURL(new Blob([$('core-src').textContent + glue], { type: 'text/javascript' }));
+        }
+        var w = new Worker(workerSrc);
+        w.onmessage = function (e) { w.terminate(); e.data.ok ? resolve(e.data.r) : reject(new Error(e.data.msg)); };
+        w.onerror = function () { w.terminate(); inline(); };
+        w.postMessage({ samples: samples }, [samples.buffer]);
+      } catch (err) { inline(); }
+    });
+  }
+
+  function getCtx() {
+    if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; ac = new AC(); }
+    return ac;
+  }
+
+  function toMono(audio) {
+    var len = Math.max(1, Math.ceil(audio.duration * SR));
+    var off = new OfflineAudioContext(1, len, SR);
+    var src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+    return off.startRendering().then(function (b) { return b.getChannelData(0); });
+  }
+
+  function handleFile(file) {
+    if (busy || !file) return;
+    busy = true; stopPlay(); $('linkNote').hidden = true;
+    setStatus('Reading ' + file.name + '…', true);
+    var audio;
+    file.arrayBuffer().then(function (buf) {
+      return getCtx().decodeAudioData(buf).catch(function () {
+        throw new Error('This browser could not read audio from that file. Try an mp3, m4a, wav, ogg, flac or mp4 file.');
+      });
+    }).then(function (a) {
+      audio = a;
+      setStatus('Listening for the pulse…', true);
+      return toMono(a);
+    }).then(function (mono) {
+      var maxLen = 15 * 60 * SR, note = '';
+      if (mono.length > maxLen) { mono = mono.slice(0, maxLen); note = 'Analysed the first 15 minutes.'; }
+      var keep = mono.slice();
+      return runAnalysis(mono).then(function (res) { return { res: res, mono: keep, note: note }; });
+    }).then(function (o) {
+      adopt({ name: file.name, demo: false, duration: o.res.duration, res: o.res, mono: o.mono, audio: audio, extra: o.note });
+      setStatus('');
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (e) {
+      setStatus(e && e.message ? e.message : 'Something went wrong reading that file.', false, true);
+    }).then(function () { busy = false; });
+  }
+
+  /* ---------- input: drop, choose, paste ---------- */
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.remove('over'); }); });
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  function onDrop(e) {
+    e.preventDefault();
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) return handleFile(f);
+    var txt = e.dataTransfer && (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'));
+    if (txt) showLink(txt);
+  }
+  drop.addEventListener('drop', onDrop);
+  document.addEventListener('drop', onDrop);
+  $('file').addEventListener('change', function (e) { var f = e.target.files[0]; e.target.value = ''; handleFile(f); });
+  document.addEventListener('paste', function (e) {
+    var cd = e.clipboardData; if (!cd) return;
+    if (cd.files && cd.files[0]) { e.preventDefault(); return handleFile(cd.files[0]); }
+    var t = cd.getData('text'); if (t) showLink(t);
+  });
+  function showLink(t) {
+    if (/^\s*(https?:\/\/|www\.)/i.test(t)) {
+      var yt = /youtu\.?be/i.test(t);
+      $('linkNote').textContent = (yt ? 'That is a YouTube link. ' : 'That is a web link. ') +
+        'Barline needs the audio itself, because a page cannot pull sound out of a link. Drop in an audio or video file you already have instead.';
+      $('linkNote').hidden = false;
+    }
+  }
+
+  /* ---------- rendering ---------- */
+  function adopt(s) {
+    s.sel = 0; s.pos = 0; s.w0 = 0;
+    state = s;
+    $('result').hidden = false;
+    renderAll();
+  }
+
+  function renderAll() {
+    var rd = cur(), m = rd.meter;
+    $('resTitle').textContent = state.name;
+    $('exTag').hidden = !state.demo;
+    $('resMeta').textContent = state.demo
+      ? 'Generated drum loop, 4/4 at 112 BPM. Drop your own song above to replace it.'
+      : fmtS(state.duration) + ' long' + (state.extra ? '. ' + state.extra : '');
+
+    var num = m ? m.num : '?', den = m ? m.den : '?';
+    $('sigNum').textContent = num; $('sigDen').textContent = den;
+    $('sigbox').setAttribute('aria-label', 'Time signature ' + num + ' over ' + den);
+    $('bpm').textContent = rd.bpm.toFixed(1);
+    var comp = m && m.compound;
+    $('beatNote').textContent = comp
+      ? 'Counted in dotted quarter notes. That is ' + (rd.bpm * 3).toFixed(0) + ' eighth notes a minute.'
+      : 'Counted in quarter notes.';
+
+    function fact(id, label, cls) {
+      var d = $(id); d.textContent = '';
+      var dot = document.createElement('span'); dot.className = 'dot' + (cls ? ' ' + cls : '');
+      d.appendChild(dot); d.appendChild(document.createTextNode(label));
+    }
+    var mc = m ? confInfo(m.conf) : ['Not enough beats', 'low'], tc = confInfo(rd.tempoConf || 0);
+    fact('fMeter', mc[0], mc[1]); fact('fTempo', tc[0], tc[1]);
+    var vals = rd.series.map(function (p) { return p.bpm; });
+    if (vals.length > 2) {
+      var med = median(vals), spread = pct(vals, 0.9) - pct(vals, 0.1), rel = spread / med;
+      var lab = rel < 0.025 ? 'Steady' : rel < 0.06 ? 'Slightly loose' : 'Moves around';
+      fact('fSteady', lab + ', within ' + spread.toFixed(1) + ' BPM', rel < 0.025 ? 'good' : rel < 0.06 ? 'mid' : 'low');
+    } else fact('fSteady', 'Too short to tell', '');
+    if (m) {
+      var bars = Math.floor((rd.beats.length - m.downbeat) / m.L);
+      fact('fBars', bars + ', first bar starts at ' + fmt(rd.beats[m.downbeat]), '');
+    } else fact('fBars', 'None', '');
+
+    drawOverview(); drawCloseup(); drawReadings(); drawAccent(); drawDrift(); updateClock();
+  }
+
+  function isDown(i) { var m = cur().meter; return m && i >= m.downbeat && (i - m.downbeat) % m.L === 0; }
+
+  function drawOverview() {
+    var svg = $('overview'); svg.textContent = '';
+    var pk = state.res.peaks, n = pk.length, mx = 0, i;
+    for (i = 0; i < n; i++) if (pk[i] > mx) mx = pk[i];
+    mx = mx || 1;
+    var top = [], bot = [];
+    for (i = 0; i < n; i++) { var h = Math.max(1, (pk[i] / mx) * 42); top.push((i + 0.5).toFixed(1) + ',' + (48 - h).toFixed(1)); bot.unshift((i + 0.5).toFixed(1) + ',' + (48 + h).toFixed(1)); }
+    el('polygon', { points: top.concat(bot).join(' '), fill: 'var(--wave)' }, svg);
+    var rd = cur(), W = 900, D = state.duration, tk = '', bl = '';
+    for (i = 0; i < rd.beats.length; i++) {
+      var x = (rd.beats[i] / D * W).toFixed(1);
+      if (isDown(i)) bl += 'M' + x + ' 0V96'; else tk += 'M' + x + ' 84V96';
+    }
+    el('path', { d: tk, stroke: 'var(--muted)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', opacity: 0.55 }, svg);
+    el('path', { d: bl, stroke: 'var(--brass)', 'stroke-width': 1.2, 'vector-effect': 'non-scaling-stroke', opacity: 0.9 }, svg);
+    state.head1 = el('line', { x1: 0, x2: 0, y1: 0, y2: 96, stroke: 'var(--fg)', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }, svg);
+    moveHeads();
+  }
+
+  function drawCloseup() {
+    var svg = $('closeup'); svg.textContent = '';
+    var D = state.duration, win = Math.min(WIN, D), w0 = Math.max(0, Math.min(state.w0, D - win));
+    state.w0 = w0; state.win = win;
+    var s0 = Math.floor(w0 * SR), len = Math.floor(win * SR), bins = 450, per = Math.max(1, Math.floor(len / bins));
+    var pk = new Float32Array(bins), mx = 0, b, i;
+    for (b = 0; b < bins; b++) {
+      var m = 0, st = s0 + b * per, en = Math.min(state.mono.length, st + per);
+      for (i = st; i < en; i++) { var v = Math.abs(state.mono[i]); if (v > m) m = v; }
+      pk[b] = m; if (m > mx) mx = m;
+    }
+    mx = mx || 1;
+    var top = [], bot = [], mid = 82, amp = 54;
+    for (b = 0; b < bins; b++) { var h = Math.max(1, (pk[b] / mx) * amp); var x = (b + 0.5) * 2; top.push(x + ',' + (mid - h).toFixed(1)); bot.unshift(x + ',' + (mid + h).toFixed(1)); }
+    el('polygon', { points: top.concat(bot).join(' '), fill: 'var(--wave)' }, svg);
+    var rd = cur(), mt = rd.meter;
+    for (i = 0; i < rd.beats.length; i++) {
+      var t = rd.beats[i]; if (t < w0 || t > w0 + win) continue;
+      var xx = (t - w0) / win * 900, down = isDown(i);
+      el('line', { x1: xx, x2: xx, y1: down ? 14 : 26, y2: 150, stroke: down ? 'var(--brass)' : 'var(--tick)', 'stroke-width': down ? 2.4 : 1.4 }, svg);
+      if (mt) {
+        var k = (((i - mt.downbeat) % mt.L) + mt.L) % mt.L + 1;
+        var tx = el('text', { x: xx + 4, y: 20, 'font-size': 14, 'font-family': 'var(--mono)', 'font-weight': down ? 600 : 400, fill: down ? 'var(--brass)' : 'var(--muted)' }, svg);
+        tx.textContent = k;
+      }
+    }
+    state.head2 = el('line', { x1: 0, x2: 0, y1: 0, y2: 150, stroke: 'var(--fg)', 'stroke-width': 2 }, svg);
+    moveHeads();
+  }
+
+  function moveHeads() {
+    if (!state) return;
+    var D = state.duration, p = state.pos;
+    if (state.head1) { var x1 = p / D * 900; state.head1.setAttribute('x1', x1); state.head1.setAttribute('x2', x1); }
+    if (state.head2) {
+      var x2 = (p - state.w0) / state.win * 900, vis = x2 >= 0 && x2 <= 900;
+      state.head2.setAttribute('x1', x2); state.head2.setAttribute('x2', x2); state.head2.style.display = vis ? '' : 'none';
+    }
+  }
+  function updateClock() { $('clock').textContent = fmtS(state.pos) + ' / ' + fmtS(state.duration); }
+
+  function drawReadings() {
+    var box = $('readings'); box.textContent = '';
+    state.res.readings.forEach(function (rd, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', i === state.sel ? 'true' : 'false');
+      var m = rd.meter, sig = m ? m.num + '/' + m.den : '?';
+      var a = document.createElement('span'); a.className = 'c-main'; a.textContent = sig + '  ' + rd.bpm.toFixed(1) + ' BPM';
+      var c = document.createElement('span'); c.className = 'c-sub'; c.textContent = i === 0 ? 'Best match' : (m && m.compound ? 'In threes, dotted quarter' : 'Also possible');
+      b.appendChild(a); b.appendChild(c);
+      b.addEventListener('click', function () { selectReading(i); });
+      box.appendChild(b);
+    });
+  }
+
+  function selectReading(i) {
+    if (i === state.sel) return;
+    var was = play.on, p = state.pos;
+    stopPlay(); state.sel = i; state.pos = p;
+    renderAll();
+    if (was) startPlay(p);
+  }
+
+  function drawAccent() {
+    var svg = $('accent'); svg.textContent = '';
+    var m = cur().meter; $('accentCap').textContent = '';
+    if (!m) { $('accentCap').textContent = 'Not enough beats to measure.'; return; }
+    var L = m.L, bw = Math.min(44, 250 / L), gap = bw * 0.28, total = L * bw + (L - 1) * gap, x0 = (300 - total) / 2;
+    for (var i = 0; i < L; i++) {
+      var h = 8 + m.profile[i] * 78, x = x0 + i * (bw + gap);
+      el('rect', { x: x, y: 100 - h, width: bw, height: h, rx: 3, fill: i === 0 ? 'var(--brass)' : 'var(--wave)' }, svg);
+      var t = el('text', { x: x + bw / 2, y: 118, 'text-anchor': 'middle', 'font-size': 12, fill: i === 0 ? 'var(--brass)' : 'var(--muted)' }, svg);
+      t.textContent = i + 1;
+    }
+    $('accentCap').textContent = 'Average weight of each beat over the whole song. A taller first beat means the bar is felt from there.' + (m.compound ? ' Each beat holds three eighth notes.' : '');
+  }
+
+  function drawDrift() {
+    var svg = $('drift'); svg.textContent = '';
+    var ser = cur().series; $('driftCap').textContent = '';
+    if (ser.length < 3) { $('driftCap').textContent = 'Too short to draw.'; return; }
+    var vals = ser.map(function (p) { return p.bpm; }), med = median(vals);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var pad = Math.max(2, (hi - lo) * 0.15), ymin = Math.min(lo, med - 3) - pad, ymax = Math.max(hi, med + 3) + pad;
+    var X0 = 34, X1 = 292, Y0 = 12, Y1 = 108, D = state.duration;
+    function sx(t) { return X0 + (t / D) * (X1 - X0); }
+    function sy(v) { return Y1 - (v - ymin) / (ymax - ymin) * (Y1 - Y0); }
+    [ymin + pad * 0.5, med, ymax - pad * 0.5].forEach(function (v, k) {
+      el('line', { x1: X0, x2: X1, y1: sy(v), y2: sy(v), stroke: 'var(--line)', 'stroke-width': 1, 'stroke-dasharray': k === 1 ? '4 3' : '' }, svg);
+      var t = el('text', { x: X0 - 4, y: sy(v) + 3, 'text-anchor': 'end' }, svg); t.textContent = v.toFixed(0);
+    });
+    var d = ser.map(function (p, i) { return (i ? 'L' : 'M') + sx(p.t).toFixed(1) + ' ' + sy(p.bpm).toFixed(1); }).join('');
+    el('path', { d: d, fill: 'none', stroke: 'var(--brass)', 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+    var last = ser[ser.length - 1];
+    el('circle', { cx: sx(last.t), cy: sy(last.bpm), r: 3.5, fill: 'var(--brass)' }, svg);
+    var t0 = el('text', { x: X0, y: 126 }, svg); t0.textContent = '0:00';
+    var t1 = el('text', { x: X1, y: 126, 'text-anchor': 'end' }, svg); t1.textContent = fmtS(D);
+    $('driftCap').textContent = 'Local tempo in BPM. The dashed line is the middle value, ' + med.toFixed(1) + '.';
+  }
+
+  /* ---------- playback with click ---------- */
+  function buildBuffer() {
+    if (state.audio) return state.audio;
+    var c = getCtx(), b = c.createBuffer(1, state.mono.length, SR);
+    b.getChannelData(0).set(state.mono);
+    state.audio = b; return b;
+  }
+  function click(when, accent) {
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = accent ? 1760 : 1100; o.type = 'sine';
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.7 : 0.4, when + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
+    o.connect(g); g.connect(ac.destination); o.start(when); o.stop(when + 0.08);
+  }
+  function schedule() {
+    var beats = cur().beats, now = ac.currentTime - play.t0;
+    while (play.next < beats.length && beats[play.next] < now + 0.3) {
+      var when = play.t0 + beats[play.next];
+      if (when >= ac.currentTime - 0.01 && $('clickOn').checked) click(when, isDown(play.next));
+      play.next++;
+    }
+  }
+  function startPlay(from) {
+    var c = getCtx(); c.resume();
+    var buf = buildBuffer();
+    if (from >= state.duration - 0.2) from = 0;
+    var src = c.createBufferSource(), g = c.createGain();
+    g.gain.value = 0.8; src.buffer = buf; src.connect(g); g.connect(c.destination);
+    play.t0 = c.currentTime - from; src.start(0, from);
+    var beats = cur().beats; play.next = 0;
+    while (play.next < beats.length && beats[play.next] < from) play.next++;
+    src.onended = function () { if (play.src === src) stopPlay(true); };
+    play.src = src; play.on = true;
+    play.timer = setInterval(schedule, 50); schedule();
+    $('playBtn').textContent = 'Stop';
+    tick();
+  }
+  function stopPlay(ended) {
+    if (!play.on) return;
+    play.on = false; clearInterval(play.timer); cancelAnimationFrame(play.raf);
+    if (play.src) { var s = play.src; play.src = null; try { s.onended = null; s.stop(); } catch (e) {} }
+    if (ended) state.pos = 0;
+    $('playBtn').textContent = 'Play with click';
+    if (state) { moveHeads(); updateClock(); }
+  }
+  function tick() {
+    if (!play.on) return;
+    state.pos = ac.currentTime - play.t0;
+    if (state.pos < state.w0 || state.pos > state.w0 + state.win - 0.4) { state.w0 = Math.max(0, state.pos - 0.4); drawCloseup(); }
+    moveHeads(); updateClock();
+    play.raf = requestAnimationFrame(tick);
+  }
+  $('playBtn').addEventListener('click', function () { play.on ? stopPlay() : startPlay(state.pos); });
+  function seekFrom(svg, e, toTime) {
+    var r = svg.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = toTime(f);
+    var was = play.on; stopPlay(); state.pos = t;
+    if (svg.id === 'overview') { state.w0 = Math.max(0, t - 0.4); drawCloseup(); }
+    moveHeads(); updateClock();
+    if (was) startPlay(t);
+  }
+  $('overview').addEventListener('click', function (e) { seekFrom(this, e, function (f) { return f * state.duration; }); });
+  $('closeup').addEventListener('click', function (e) { seekFrom(this, e, function (f) { return state.w0 + f * state.win; }); });
+
+
+  /* ---------- listen mode: tab audio or microphone ---------- */
+  var live = { on: false, stream: null, ctx: null, node: null, src: null, chunks: [], n: 0, sum: 0, cnt: 0, phase: 0, ratio: 1, timer: 0, est: false, silent: 0, startedAt: 0 };
+  var RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+  function liveFail(e) {
+    var msg;
+    if (!navigator.mediaDevices) msg = 'This view does not allow audio capture. Open the standalone copy in Chrome or Edge to listen to a tab.';
+    else if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) msg = 'Capture was cancelled or blocked. If you are viewing this inside Claude, capture is blocked here, so open the standalone copy in Chrome or Edge.';
+    else if (e && e.name === 'NotFoundError') msg = 'No microphone was found on this device.';
+    else msg = (e && e.message) ? e.message : 'Could not start listening.';
+    setStatus(msg, false, true);
+  }
+
+  function startListen(kind) {
+    if (busy || live.on) return;
+    var md = navigator.mediaDevices;
+    if (!md || (kind === 'tab' && !md.getDisplayMedia) || (kind === 'mic' && !md.getUserMedia)) {
+      return liveFail(kind === 'tab' ? { name: 'Unsupported', message: 'This browser cannot share tab audio. Use Chrome or Edge on a computer, or choose the microphone option.' } : null);
+    }
+    stopPlay(); $('linkNote').hidden = true; setStatus('');
+    var p = kind === 'tab'
+      ? md.getDisplayMedia({ video: true, audio: RAW })
+      : md.getUserMedia({ audio: RAW });
+    p.then(function (stream) {
+      if (!stream.getAudioTracks().length) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        return setStatus('No audio was shared. Try again, pick the YouTube tab and tick "Share tab audio" in the picker.', false, true);
+      }
+      beginLive(stream, kind);
+    }).catch(liveFail);
+  }
+
+  function beginLive(stream, kind) {
+    var c = getCtx(); c.resume();
+    live.stream = stream; live.chunks = []; live.n = 0; live.sum = 0; live.cnt = 0; live.phase = 0;
+    live.ratio = c.sampleRate / SR; live.silent = 0; live.est = false; live.startedAt = Date.now();
+    live.src = c.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    live.node = c.createScriptProcessor(4096, 1, 1);
+    var mute = c.createGain(); mute.gain.value = 0;
+    live.node.onaudioprocess = function (ev) {
+      var inp = ev.inputBuffer.getChannelData(0), out = [], rms = 0, i;
+      for (i = 0; i < inp.length; i++) {
+        var v = inp[i]; rms += v * v;
+        live.sum += v; live.cnt++; live.phase += 1;
+        if (live.phase >= live.ratio) { out.push(live.sum / live.cnt); live.sum = 0; live.cnt = 0; live.phase -= live.ratio; }
+      }
+      live.chunks.push(Float32Array.from(out)); live.n += out.length;
+      rms = Math.sqrt(rms / inp.length);
+      $('meterFill').style.width = Math.min(100, rms * 260) + '%';
+      live.silent = rms > 0.002 ? 0 : live.silent + inp.length / c.sampleRate;
+    };
+    live.src.connect(live.node); live.node.connect(mute); mute.connect(c.destination);
+    stream.getTracks().forEach(function (t) { t.addEventListener('ended', function () { if (live.on) finishLive(); }); });
+    live.on = true; busy = true;
+    $('livePanel').hidden = false; $('listenTab').disabled = true; $('listenMic').disabled = true;
+    $('liveEst').textContent = 'Listening. The first estimate appears after about 15 seconds.';
+    live.timer = setInterval(liveTick, 1000);
+  }
+
+  function liveSamples(maxSec) {
+    var total = live.n, skip = maxSec ? Math.max(0, total - maxSec * SR) : 0, out = new Float32Array(total - skip), pos = 0, seen = 0;
+    for (var k = 0; k < live.chunks.length; k++) {
+      var ch = live.chunks[k], s = 0;
+      if (seen + ch.length <= skip) { seen += ch.length; continue; }
+      if (seen < skip) { s = skip - seen; }
+      out.set(ch.subarray(s), pos); pos += ch.length - s; seen += ch.length;
+    }
+    return out;
+  }
+
+  function liveTick() {
+    var secs = live.n / SR;
+    $('liveTime').textContent = fmtS(secs);
+    if (secs > 6 && live.silent > 5) { $('liveEst').textContent = 'No sound is coming through. Check that the video is playing and that "Share tab audio" was ticked.'; return; }
+    if (secs >= 15 && !live.est && Math.floor(secs) % 6 === 3) {
+      live.est = true;
+      runAnalysis(liveSamples(90)).then(function (res) {
+        var rd = res.readings[0], m = rd.meter;
+        if (!live.on) return;
+        var cf = m ? confInfo(m.conf)[0] : 'Low';
+        var e = $('liveEst'); e.textContent = 'So far: ';
+        var b = document.createElement('strong'); b.textContent = rd.bpm.toFixed(1) + ' BPM' + (m ? ', ' + m.num + '/' + m.den : '');
+        e.appendChild(b); e.appendChild(document.createTextNode('  (' + cf + ' confidence, ' + fmtS(secs) + ' heard)'));
+      }).catch(function () {}).then(function () { live.est = false; });
+    }
+    if (secs > 15 * 60) finishLive();
+  }
+
+  function finishLive() {
+    if (!live.on) return;
+    live.on = false; clearInterval(live.timer);
+    try { live.node.onaudioprocess = null; live.node.disconnect(); live.src.disconnect(); } catch (e) {}
+    if (live.stream) live.stream.getTracks().forEach(function (t) { t.stop(); });
+    $('livePanel').hidden = true; $('listenTab').disabled = false; $('listenMic').disabled = false; $('meterFill').style.width = '0';
+    var all = liveSamples(0), secs = all.length / SR;
+    if (secs < 10) { busy = false; return setStatus('That was only ' + Math.round(secs) + ' seconds. Let the song play for at least 15 seconds.', false, true); }
+    setStatus('Analysing ' + fmtS(secs) + ' of audio…', true);
+    var keep = all.slice();
+    runAnalysis(all).then(function (res) {
+      adopt({ name: 'Live capture, ' + fmtS(secs), demo: false, duration: res.duration, res: res, mono: keep, audio: null });
+      setStatus('');
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (e) { setStatus(e.message, false, true); }).then(function () { busy = false; });
+  }
+  $('listenTab').addEventListener('click', function () { startListen('tab'); });
+  $('listenMic').addEventListener('click', function () { startListen('mic'); });
+  $('stopListen').addEventListener('click', finishLive);
+
+  /* ---------- opening example (analysed ahead of time with the same engine) ---------- */
+  (function init() {
+    try {
+      var demo = JSON.parse($('demo-data').textContent);
+      demo.peaks = Float32Array.from(demo.peaks);
+      var syn = C.synth({ bpm: 112, beatsPerBar: 4, sub: 2, seconds: demo.duration });
+      adopt({ name: 'Drum loop', demo: true, duration: demo.duration, res: demo, mono: syn.samples, audio: null });
+    } catch (e) { /* the drop zone still works without the example */ }
+  })();
+})();
+</script>
+</body></html>
